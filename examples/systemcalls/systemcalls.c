@@ -1,4 +1,12 @@
 #include "systemcalls.h"
+#include <stdlib.h>
+#include <stdio.h>
+#include <stdbool.h>
+#include <stdarg.h>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <errno.h>
 
 /**
  * @param cmd the command to execute with system()
@@ -17,7 +25,15 @@ bool do_system(const char *cmd)
  *   or false() if it returned a failure
 */
 
-    return true;
+    if (cmd == NULL)
+	return false;
+
+    int status = system(cmd);
+    if (status == -1)
+
+	return false;
+
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 /**
@@ -34,20 +50,38 @@ bool do_system(const char *cmd)
 *   by the command issued in @param arguments with the specified arguments.
 */
 
+static bool wait_for_child(pid_t pid) {
+    int status;
+    pid_t result;
+
+    do {
+	result = waitpid(pid, &status, 0);
+    } while (result == -1 && errno == EINTR);
+
+    if (result == -1)
+	return false;
+
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
 bool do_exec(int count, ...)
 {
+    if (count <= 0)
+	return false;
+
     va_list args;
     va_start(args, count);
     char * command[count+1];
-    int i;
-    for(i=0; i<count; i++)
+
+    for(int i=0; i<count; i++)
     {
         command[i] = va_arg(args, char *);
     }
     command[count] = NULL;
     // this line is to avoid a compile warning before your implementation is complete
     // and may be removed
-    command[count] = command[count];
+    va_end(args);
+    
 
 /*
  * TODO:
@@ -59,9 +93,21 @@ bool do_exec(int count, ...)
  *
 */
 
-    va_end(args);
+    if (command[0] == NULL || command[0][0] != '/')
+	return false;
 
-    return true;
+    fflush(stdout);
+    pid_t pid = fork();
+
+    if (pid == -1) {
+	return false;
+    }
+
+    if (pid == 0) {
+	execv(command[0], command);
+	_exit(EXIT_FAILURE);
+    }
+    return wait_for_child(pid);
 }
 
 /**
@@ -71,18 +117,21 @@ bool do_exec(int count, ...)
 */
 bool do_exec_redirect(const char *outputfile, int count, ...)
 {
+    if (outputfile == NULL || count <= 0)
+	return false;
+
     va_list args;
     va_start(args, count);
     char * command[count+1];
-    int i;
-    for(i=0; i<count; i++)
+
+    for(int i=0; i<count; i++)
     {
         command[i] = va_arg(args, char *);
     }
     command[count] = NULL;
     // this line is to avoid a compile warning before your implementation is complete
     // and may be removed
-    command[count] = command[count];
+
 
 
 /*
@@ -95,5 +144,31 @@ bool do_exec_redirect(const char *outputfile, int count, ...)
 
     va_end(args);
 
-    return true;
+    if (command[0] == NULL || command[0][0] != '/')
+	return false;
+
+    fflush(stdout);
+
+    pid_t pid = fork();
+
+    if (pid == -1)
+	return false;
+
+    if (pid == 0) {
+	int fd = open(outputfile, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+
+	if (fd == -1)
+	    _exit(EXIT_FAILURE);
+
+	if (fd != STDOUT_FILENO) {
+	    if (dup2(fd, STDOUT_FILENO) == -1) {
+		close(fd);
+		_exit(EXIT_FAILURE);
+	    }
+	    close(fd);
+	}
+	execv(command[0], command);
+	_exit(EXIT_FAILURE);
+    }
+    return wait_for_child(pid);
 }
