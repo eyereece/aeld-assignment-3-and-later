@@ -1,3 +1,5 @@
+#!/bin/sh
+
 if [ "$#" -lt 2 ]; then
     echo "Error: filesdir and searchstr needed"
     exit 1
@@ -13,7 +15,7 @@ if [ ! -d "$filesdir" ]; then
 fi
 
 # count every file recursively
-numfiles=$(find "$filesdir" -type f -printf '.' | wc -c)
+numfiles=$(find "$filesdir" -type f -print | wc -l)
 
 # couunt lines containing searchstr
 numlines=$(grep -rFah -- "$searchstr" "$filesdir" | wc -l)
