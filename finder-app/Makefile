@@ -1,15 +1,19 @@
+ifeq ($(origin CC),default)
 CC = $(CROSS_COMPILE)gcc
-CFLAGS = -Wall -Wextra -g
+endif
+
+CC ?= $(CROSS_COMPILE)gcc
+CFLAGS ?= -Wall -Wextra -g
 
 .PHONY: all clean
 
 all: writer
 
 writer: writer.o
-	$(CC) -o writer writer.o
+	$(CC) $(LDFLAGS) -o writer writer.o $(LDLIBS)
 
 writer.o: writer.c
-	$(CC) $(CFLAGS) -c writer.c -o writer.o
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c writer.c -o writer.o
 
 clean:
 	rm -f writer *.o
